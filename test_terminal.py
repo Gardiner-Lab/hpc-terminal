@@ -818,3 +818,6 @@ def test_a_sessions_page_keeps_its_connection_so_it_can_be_opened_again():
     page = pages.terminal('/terminal', '/notebook', 'bob')
     assert 'id="reopen"' in page
     assert '>bob</span>' in page and 'Log out' in page and 'Log out' in pages.home('/terminal', '/notebook', 'bob', False)
+    # Every page names who is signed in beside Log out, Help and About too.
+    for other in (pages.help_page('/terminal', 'bob'), pages.about_page('/terminal', '0', 'bob')):
+        assert '>bob</span>' in other

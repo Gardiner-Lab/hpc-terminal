@@ -9,6 +9,11 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-11-29
+
+### Fixed
+- Help and About name who is signed in beside Log out, as the other pages do; 0.2.2 left the name blank there.
+
 ## [0.2.2] - 2026-11-29
 
 ### Fixed

@@ -153,7 +153,7 @@ def terminal(prefix: str, notebook: str, user: str, idle: float = 300, login: st
                             f'data-logout="{escape(logout)}"')
 
 
-def help_page(prefix: str) -> str:
+def help_page(prefix: str, user: str = '') -> str:
     p = escape(prefix)
     body = f"""
   <main class="term-main term-help">
@@ -224,10 +224,10 @@ def help_page(prefix: str) -> str:
         says so: ask an administrator, who can read the key again and accept it after checking it.</li>
     </ul>
   </main>"""
-    return _page('Help', prefix, body, script=False)
+    return _page('Help', prefix, body, user=user, script=False)
 
 
-def about_page(prefix: str, version: str) -> str:
+def about_page(prefix: str, version: str, user: str = '') -> str:
     body = f"""
   <main class="term-main term-help">
     <h1>About the HPC Terminal</h1>
@@ -240,4 +240,4 @@ def about_page(prefix: str, version: str) -> str:
     <p>Source: <a href="https://github.com/Gardiner-Lab/hpc-terminal" target="_blank" rel="noopener">github.com/Gardiner-Lab/hpc-terminal</a>
       (GPL-3.0).</p>
   </main>"""
-    return _page('About', prefix, body, script=False)
+    return _page('About', prefix, body, user=user, script=False)
