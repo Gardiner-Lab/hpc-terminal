@@ -9,6 +9,24 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-11-29
+
+### Fixed
+- **Two sessions as the same user on the same machine each have a screen of their own.** Every session ran
+  tmux as "trellis", so a second one (from a second saved connection to the same place, say) attached to the
+  first one's tmux: both pages showed one screen, typed into it, and fought over its size. The second is now
+  "trellis-2", and so on; the first is still "trellis", so work left running there is found again.
+- **A session's page can be opened again after the session has gone.** Its address is the session's, and a
+  session is kept only an hour after it ends and until the terminal restarts; reloading it afterwards said
+  "Connecting…" for good, with no way on. It now says the session has gone, and offers **Open the connection
+  again**, which reattaches the work left in tmux.
+- **Ending a session that had already ended no longer changes why it ended** ("Login refused." became
+  "Closed from the browser.").
+- Ending a session, or removing a connection or a machine, says so when it fails instead of doing nothing.
+
+### Changed
+- The bar at the top shows who is signed in and **Log out**, as the suite's other tools do.
+
 ## [0.2.1] - 2026-11-15
 
 ### Added

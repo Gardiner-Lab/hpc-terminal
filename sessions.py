@@ -96,6 +96,9 @@ class Session:
         self.conn: Optional[asyncssh.SSHClientConnection] = None
         self.process = None
         self.task: Optional[asyncio.Task] = None
+        # The tmux session on the machine: "trellis", or "trellis-2" and on while another session of this
+        # suite is open as the same user on the same machine (Sessions.open), so each has a screen of its own.
+        self.tmux_name = 'trellis'
 
     # --- what the browser sees ---
 
@@ -104,7 +107,8 @@ class Session:
                 'state': self.state, 'reason': self.reason, 'attached': self.socket is not None,
                 'started': time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(self.started)),
                 'day': time.strftime('%Y-%m-%d', time.localtime(self.started)),
-                'record': bool(self.connection.get('record')), 'recorded': self.recorded}
+                'record': bool(self.connection.get('record')), 'recorded': self.recorded,
+                'tmux': self.tmux_name if self.connection.get('tmux') else None}
 
     async def output(self, data: bytes) -> None:
         self.total += len(data)
@@ -323,7 +327,7 @@ class Session:
                 raise SessionError(f'Could not reach {c["hostname"]}:{c["port"]}: {exc.strerror or exc}')
             except asyncssh.Error as exc:
                 raise SessionError(f'The machine closed the connection: {exc.reason}')
-            command = TMUX_COMMAND.format(name='trellis') if c.get('tmux') else None
+            command = TMUX_COMMAND.format(name=self.tmux_name) if c.get('tmux') else None
             self.process = await self.conn.create_process(command, term_type='xterm-256color',
                                                           term_size=(self.cols, self.rows), encoding=None)
             self.state = 'open'
@@ -372,6 +376,10 @@ class Session:
             await self.status()
 
     async def close(self, reason: str = 'Closed from the browser.') -> None:
+        # Ended already: why it ended stands. Ending it again from a page still open on it had written
+        # "Closed from the browser." over "Login refused." or "The session ended on the machine.".
+        if self.state == 'closed' or (self.task is not None and self.task.done()):
+            return
         self.reason = reason
         if self.task is not None and not self.task.done():
             self.task.cancel()
@@ -442,6 +450,15 @@ class Sessions:
         if len([s for s in self.all.values() if s.state != 'closed']) >= self.total:
             raise SessionError('The terminal is at its limit of open sessions: try again later.')
         s = Session(owner, connection, cols, rows)
+        # Every session ran tmux as "trellis": a second open as the same user on the same machine (a second
+        # saved connection, say) attached to the first one's tmux, and the two pages showed one screen and
+        # fought over its size. Each open one now has its own; the first is still "trellis", so work left
+        # running in it is found again after a restart.
+        taken = {x.tmux_name for x in self.all.values() if x.state != 'closed' and x.target == s.target}
+        n = 1
+        while s.tmux_name in taken:
+            n += 1
+            s.tmux_name = f'trellis-{n}'
         s.on_end = self.on_end
         self.all[s.id] = s
         print(f'[terminal] {owner} started a session on {s.target}', flush=True)

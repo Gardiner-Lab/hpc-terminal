@@ -68,13 +68,15 @@
 
     function loadSessions() {
       return call('GET', API + '/sessions').then(function (list) {
+        showError('sessions-error', null);
         var ul = el('sessions');
         el('sessions-empty').hidden = list.length > 0;
         ul.replaceChildren.apply(ul, list.map(function (s) {
           var open = make('a', { class: 'tt-btn', href: PREFIX + '/s/' + s.id, text: s.state === 'closed' ? 'See it' : 'Open' });
           var end = s.state === 'closed' ? null : make('button', { class: 'tt-btn danger', type: 'button', text: 'End', onclick: function () {
             if (!window.confirm('End the session “' + s.label + '”? What runs in tmux on the machine carries on.')) { return; }
-            call('POST', API + '/sessions/' + s.id + '/close', {}).then(loadSessions);
+            call('POST', API + '/sessions/' + s.id + '/close', {}).then(loadSessions)
+              .catch(function (err) { showError('sessions-error', err); });
           } });
           return make('li', {}, [
             make('span', { class: 'term-name', text: s.label }), make('span', { class: 'term-target', text: s.target }),
@@ -103,7 +105,8 @@
             make('a', { class: 'tt-btn primary', href: c.link, text: 'Open' }), copyBtn,
             make('button', { class: 'tt-btn danger', type: 'button', text: 'Remove', onclick: function () {
               if (!window.confirm('Remove the connection “' + c.label + '”? Its link stops working.')) { return; }
-              call('DELETE', API + '/connections/' + c.id).then(loadConnections);
+              call('DELETE', API + '/connections/' + c.id).then(loadConnections)
+                .catch(function (err) { showError('connection-error', err); });
             } })]);
         }) : [make('li', { class: 'term-hint', text: hosts.length ? 'None yet: save one below.' : 'No machines have been added yet: ask an administrator.' })]);
       });
@@ -129,7 +132,8 @@
             make('td', {}, [make('code', { text: h.fingerprint }), make('div', { class: 'term-hint', text: 'added by ' + h.added_by + ', ' + h.added_at.slice(0, 10) })]),
             make('td', {}, [check, make('button', { class: 'tt-btn danger', type: 'button', text: 'Remove', onclick: function () {
               if (!window.confirm('Remove “' + h.name + '”? Every member’s connections to it go too.')) { return; }
-              call('DELETE', API + '/hosts/' + h.id).then(function () { loadHosts().then(loadConnections); });
+              call('DELETE', API + '/hosts/' + h.id).then(function () { return loadHosts().then(loadConnections); })
+                .catch(function (err) { showError('machine-error', err); });
             } })])]);
         }));
       });
@@ -195,7 +199,8 @@
           var end = make('button', { class: 'tt-btn danger', type: 'button', text: 'End', onclick: function () {
             if (!window.confirm('End ' + s.owner + '\u2019s session on ' + s.target + '? Its connection closes; what runs in tmux ' +
               'on the machine carries on. They will see who ended it.')) { return; }
-            call('POST', API + '/overview/' + s.id + '/end', {}).then(loadOverview);
+            call('POST', API + '/overview/' + s.id + '/end', {}).then(loadOverview)
+              .catch(function (err) { window.alert('Could not end it: ' + err.message); });
           } });
           return make('tr', {}, [
             make('td', {}, [make('b', { text: s.owner }), make('div', { class: 'term-hint', text: s.label })]),
@@ -211,8 +216,9 @@
     loadHosts().then(loadConnections).catch(function (err) { showError('connection-error', err); });
     loadOverview();
     setInterval(loadOverview, 15000);
-    loadSessions();
-    setInterval(loadSessions, 15000);
+    var reload = function () { loadSessions().catch(function (err) { showError('sessions-error', err); }); };
+    reload();
+    setInterval(reload, 15000);
   }
 
   // ------------------------------------------------------------------ the terminal page
@@ -220,6 +226,7 @@
   function terminalPage() {
     var parts = window.location.pathname.slice(PREFIX.length).split('/');   // ['', 'c'|'s', id]
     var byConnection = parts[1] === 'c', id = parts[2];
+    var connectionId = byConnection ? id : new URLSearchParams(window.location.search).get('c');
     var term = new window.Terminal({ cursorBlink: true, scrollback: 10000, fontSize: 14,
       fontFamily: 'ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace', convertEol: false });
     var fit = new window.FitAddon.FitAddon();
@@ -262,7 +269,16 @@
       el('close-session').disabled = s.state === 'closed';
       ended = s.state === 'closed';
       // Coming back by the session's own address keeps working after the connection's session changes.
-      if (byConnection && s.id) { history.replaceState(null, '', PREFIX + '/s/' + s.id); byConnection = false; id = s.id; }
+      // It carries the connection, so that once the session has gone (ended over an hour ago, or the suite restarted)
+      // the page can still offer to open it again; tmux keeps the work on the machine meanwhile.
+      if (s.id && (byConnection || !connectionId)) {
+        connectionId = s.connection;
+        history.replaceState(null, '', PREFIX + '/s/' + s.id + '?c=' + encodeURIComponent(s.connection));
+        byConnection = false;
+        id = s.id;
+      }
+      el('reopen').hidden = s.state !== 'closed' || !connectionId;
+      if (connectionId) { el('reopen').href = PREFIX + '/c/' + encodeURIComponent(connectionId); }
     }
 
     function connect() {
@@ -283,7 +299,15 @@
         }
         var m = JSON.parse(ev.data);
         if (m.t === 'status') { setState(m); }
-        else if (m.t === 'error') { ended = true; term.write('\r\n\x1b[31m' + m.message + '\x1b[0m\r\n'); el('term-state').textContent = m.message; }
+        else if (m.t === 'error') {
+          ended = true;
+          term.write('\r\n\x1b[31m' + m.message + '\x1b[0m\r\n');
+          // Not "Connecting…" for ever: what happened, and the way on.
+          el('term-title').textContent = info ? info.label : (byConnection ? 'Could not open it' : 'Session not found');
+          el('term-state').textContent = m.message;
+          el('reopen').hidden = byConnection || !connectionId;
+          if (connectionId) { el('reopen').href = PREFIX + '/c/' + encodeURIComponent(connectionId); }
+        }
         else if (m.t === 'locked') { lock(); }
         else if (m.t === 'ask') { askBox(m); }
         else if (m.t === 'taken') {

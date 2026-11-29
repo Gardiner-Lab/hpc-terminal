@@ -772,3 +772,49 @@ def test_the_networks_saved_on_the_dashboard_count_at_once_within_the_servers_li
     assert not netpolicy.permitted('131.211.32.87') and netpolicy.permitted('10.5.1.2')
     save('not a list of networks')
     assert netpolicy.allowed() == [] and not netpolicy.permitted('10.5.1.2')   # unreadable: nothing, not everything
+
+
+def test_each_open_session_as_the_same_user_on_a_machine_has_its_own_tmux(monkeypatch):
+    # All were "trellis": a second session as root@tower attached to the first one's tmux, one screen on two pages.
+    async def nothing(self):
+        return None
+    monkeypatch.setattr(sessions_module.Session, 'run', nothing)
+
+    async def go():
+        sessions = sessions_module.Sessions()
+        tower = {'id': 'c1', 'label': 'x', 'username': 'root', 'hostname': 'tower', 'port': 22, 'tmux': True}
+        again = dict(tower, id='c2', label='y')                  # a second connection saved to the same place
+        first = sessions.open('bob', tower, 80, 24)
+        second = sessions.open('bob', again, 80, 24)
+        third = sessions.open('bob', tower, 80, 24)
+        assert [first.tmux_name, second.tmux_name, third.tmux_name] == ['trellis', 'trellis-2', 'trellis-3']
+        assert first.info()['tmux'] == 'trellis'
+        # Another user, or another machine, has a "trellis" of its own.
+        assert sessions.open('bob', dict(tower, id='c3', username='bob'), 80, 24).tmux_name == 'trellis'
+        assert sessions.open('bob', dict(tower, id='c4', hostname='other'), 80, 24).tmux_name == 'trellis'
+        # Once the first has ended, its name is free: after a restart, the first opened finds the work left in it.
+        first.state = 'closed'
+        assert sessions.open('bob', tower, 80, 24).tmux_name == 'trellis'
+        await asyncio.sleep(0)
+    run(go())
+
+
+def test_ending_a_session_that_has_ended_keeps_why_it_ended():
+    async def go():
+        s = sessions_module.Session('bob', {'id': 'c', 'label': 'x', 'username': 'bob', 'hostname': 'h', 'port': 22}, 80, 24)
+        s.state, s.reason = 'closed', 'Login refused.'
+        await s.close('Closed from the browser.')
+        assert s.reason == 'Login refused.'
+    run(go())
+
+
+def test_a_sessions_page_keeps_its_connection_so_it_can_be_opened_again():
+    from pathlib import Path
+    import pages
+    js = (Path(__file__).with_name('static') / 'terminal.js').read_text(encoding='utf-8')
+    assert "'/s/' + s.id + '?c=' + encodeURIComponent(s.connection)" in js
+    assert "new URLSearchParams(window.location.search).get('c')" in js
+    assert "'Session not found'" in js                         # not "Connecting…" for ever
+    page = pages.terminal('/terminal', '/notebook', 'bob')
+    assert 'id="reopen"' in page
+    assert '>bob</span>' in page and 'Log out' in page and 'Log out' in pages.home('/terminal', '/notebook', 'bob', False)

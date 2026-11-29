@@ -24,6 +24,8 @@ def _page(title: str, prefix: str, body: str, notebook: str = '', user: str = ''
       <a href="{p}/help">Help</a>
       <a href="{p}/about">About</a>
     </nav>
+    <span class="tt-user">{escape(user)}</span>
+    <a class="tt-logout" href="/account/logout">Log out</a>
   </header>
 {body}
   <script src="{p}/static/trellis/modules.js" defer></script>
@@ -71,6 +73,7 @@ def home(prefix: str, notebook: str, user: str, admin: bool, oversees: bool = Fa
       <h2>Your sessions</h2>
       <p class="term-hint" id="sessions-empty">None open.</p>
       <ul class="term-list" id="sessions"></ul>
+      <p class="term-error" id="sessions-error" role="alert" hidden></p>
     </section>
 
     <section class="term-card">
@@ -104,6 +107,7 @@ def terminal(prefix: str, notebook: str, user: str, idle: float = 300, login: st
   <div class="term-toolbar">
     <span class="term-title" id="term-title">Connecting…</span>
     <span class="term-state" id="term-state"></span>
+    <a class="tt-btn primary" id="reopen" href="" hidden>Open the connection again</a>
     <span class="term-spacer"></span>
     <button class="tt-btn" type="button" id="save-script" disabled>Save a script to the notebook…</button>
     <button class="tt-btn" type="button" id="save-text" disabled>Save the session’s text…</button>

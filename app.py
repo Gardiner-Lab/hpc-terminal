@@ -32,7 +32,7 @@ import people
 from sessions import SessionError, Sessions
 from store import Store
 
-APP_VERSION = '0.2.1'
+APP_VERSION = '0.2.2'
 HERE = Path(__file__).parent
 MAX_SCRIPT_BYTES = 1024 * 1024
 HOSTNAME = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$|^\[?[0-9A-Fa-f:.]+\]?$')
@@ -479,7 +479,9 @@ async def websocket(request):
         if request.query.get('session'):
             session = sessions.get(request.query['session'], user)
             if session is None:
-                await ws.send_str(json.dumps({'t': 'error', 'message': 'That session is not yours, or has gone.'}))
+                gone = ('That session has gone: a session is kept for an hour after it ends, and until the terminal '
+                        'restarts (what ran in tmux carries on). Or it is not yours.')
+                await ws.send_str(json.dumps({'t': 'error', 'message': gone}))
                 return ws
         else:
             c = request.app['store'].connection(request.query.get('connection', ''), user)
